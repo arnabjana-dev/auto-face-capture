@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Face Detection - Fixed Version</title>
+    <!-- IMPORTANT: Load MediaPipe scripts FIRST -->
+    <!-- <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js" crossorigin="anonymous"></script> -->
+
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+        color: white;
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 800px;
+        margin: 0 auto;
+        text-align: center;
+      }
+
+      h1 {
+        margin: 20px 0;
+        color: #00d4ff;
+        text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+      }
+
+      .description {
+        margin-bottom: 30px;
+        color: #aaa;
+        line-height: 1.6;
+      }
+
+      .camera-container {
+        position: relative;
+        width: 100%;
+        max-width: 640px;
+        margin: 0 auto 30px;
+        border-radius: 15px;
+        overflow: hidden;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      #video,
+      #canvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        transform: scaleX(-1); /* Mirror the video */
+      }
+
+      #canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+      }
+
+      .controls {
+        margin: 30px 0;
+      }
+
+      #startBtn {
+        background: linear-gradient(45deg, #00c6ff, #0072ff);
+        color: white;
+        border: none;
+        padding: 15px 40px;
+        font-size: 18px;
+        font-weight: bold;
+        border-radius: 50px;
+        cursor: pointer;
+        transition: all 0.3s;
+        box-shadow: 0 5px 15px rgba(0, 114, 255, 0.4);
+      }
+
+      #startBtn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(0, 114, 255, 0.6);
+      }
+
+      #startBtn.active {
+        background: linear-gradient(45deg, #ff416c, #ff4b2b);
+        box-shadow: 0 5px 15px rgba(255, 65, 108, 0.4);
+      }
+
+      #startBtn:disabled {
+        background: #555;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+      }
+
+      .status {
+        margin-top: 20px;
+        padding: 15px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        font-size: 16px;
+        min-height: 50px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #captureControls {
+        margin: 20px 0;
+        padding: 15px;
+        background: #03023b;
+        border-radius: 8px;
+      }
+
+      .status-indicators {
+        display: flex;
+        gap: 20px;
+        margin-bottom: 15px;
+      }
+
+      .status-indicators > div {
+        font-weight: bold;
+      }
+
+      #scoreValue,
+      #stabilityValue {
+        color: #2c3e50;
+      }
+
+      #captureSettings {
+        display: flex;
+        gap: 20px;
+        margin-bottom: 15px;
+      }
+
+      #captureSettings label {
+        display: flex;
+        flex-direction: column;
+        font-size: 14px;
+      }
+
+      #captureSettings input {
+        margin-top: 5px;
+      }
+
+      #captureStatus {
+        padding: 10px;
+        background: #300202;
+        border-radius: 4px;
+        border: 1px solid #ddd;
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+      }
+
+      #capturedImages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .captured-face {
+        border: 3px solid #27ae60;
+        border-radius: 8px;
+        overflow: hidden;
+        width: 150px;
+        height: 150px;
+      }
+
+      .captured-face img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      @media (max-width: 700px) {
+        body {
+          padding: 10px;
+        }
+
+        h1 {
+          font-size: 24px;
+        }
+
+        #startBtn {
+          padding: 12px 30px;
+          font-size: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🎭 Face Detection Demo</h1>
+
+      <p class="description">
+        Real-time face detection using MediaPipe. Make sure your camera is
+        enabled and you're in a well-lit area.
+      </p>
+
+      <div class="camera-container">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="canvas"></canvas>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn">START FACE DETECTION</button>
+      </div>
+      <button id="manualCapture" style="margin-left: 10px">
+        📸 Capture Now
+      </button>
+
+      <div id="status" class="status">Ready to start...</div>
+
+      <div id="captureControls">
+        <div class="status-indicators">
+          <div>Face Score: <span id="scoreValue">0</span></div>
+          <div>Stability: <span id="stabilityValue">0</span></div>
+        </div>
+        <div id="captureSettings">
+          <label
+            >Score Threshold:
+            <input
+              type="range"
+              id="scoreThreshold"
+              min="0.5"
+              max="0.99"
+              step="0.01"
+              value="0.85"
+          /></label>
+          <label
+            >Stability Frames:
+            <input
+              type="range"
+              id="stabilityFrames"
+              min="1"
+              max="30"
+              value="10"
+          /></label>
+        </div>
+        <div id="captureStatus">Waiting for face...</div>
+      </div>
+
+      <div id="capturedContainer" style="display: none">
+        <h3>Captured Faces</h3>
+        <div id="capturedImages"></div>
+      </div>
+    </div>
+
+    <!-- Load our script AFTER the HTML is loaded -->
+    <script src="./face-api.min.js"></script>
+
+    <script>
+      const video = document.getElementById("video");
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+      const startBtn = document.getElementById("startBtn");
+      const statusEl = document.getElementById("status");
+      const scoreValue = document.getElementById("scoreValue");
+      const stabilityValue = document.getElementById("stabilityValue");
+      const captureStatus = document.getElementById("captureStatus");
+      const capturedContainer = document.getElementById("capturedContainer");
+      const capturedImages = document.getElementById("capturedImages");
+      const scoreThresholdInput = document.getElementById("scoreThreshold");
+      const stabilityFramesInput = document.getElementById("stabilityFrames");
+
+      let isRunning = false;
+      let faceHistory = [];
+      let captureCooldown = false;
+      let stableFramesCount = 0;
+      const HISTORY_SIZE = 4; // Much smaller - faster response
+      const COOLDOWN_TIME = 1000; // 1 second cooldown instead of 3
+      const REQUIRED_STABLE_FRAMES = 2; // Only need 2 stable frames // 3 seconds between captures
+
+      // ---------- INIT CAMERA ----------
+      async function startCamera() {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user" },
+          audio: false,
+        });
+
+        video.srcObject = stream;
+
+        return new Promise((resolve) => {
+          video.onloadedmetadata = () => {
+            video.play();
+            resolve();
+          };
+        });
+      }
+
+      // ---------- LOAD MODELS ----------
+      async function loadModels() {
+        statusEl.innerText = "📦 Loading face detection model...";
+        await faceapi.nets.tinyFaceDetector.loadFromUri("./models");
+        statusEl.innerText = "✅ Model loaded";
+      }
+
+      // ---------- CALCULATE FACE STABILITY ----------
+      function calculateStability() {
+        if (faceHistory.length < 2) return 0;
+
+        let totalDistance = 0;
+        let totalScore = 0;
+
+        // Calculate average position movement
+        for (let i = 1; i < faceHistory.length; i++) {
+          const prev = faceHistory[i - 1];
+          const curr = faceHistory[i];
+
+          // Euclidean distance between face centers
+          const dx = prev.x + prev.width / 2 - (curr.x + curr.width / 2);
+          const dy = prev.y + prev.height / 2 - (curr.y + curr.height / 2);
+          totalDistance += Math.sqrt(dx * dx + dy * dy);
+
+          // Average score
+          totalScore += curr.score;
+        }
+
+        const avgDistance = totalDistance / (faceHistory.length - 1);
+        const avgScore = totalScore / faceHistory.length;
+
+        // Stability is higher when movement is low and score is high
+        const maxAllowedDistance = 20; // pixels
+        const distanceStability = Math.max(
+          0,
+          1 - avgDistance / maxAllowedDistance,
+        );
+        const scoreStability = Math.min(1, avgScore * 1.2); // Boost score effect
+
+        return distanceStability * 0.7 + scoreStability * 0.3;
+      }
+
+      // ---------- CHECK IF FACE IS STABLE ----------
+      function isFaceStable(faceBox, score) {
+        // Add current face to history
+        faceHistory.push({
+          x: faceBox.x,
+          y: faceBox.y,
+          width: faceBox.width,
+          height: faceBox.height,
+          score: score,
+          timestamp: Date.now(),
+        });
+
+        // Keep only recent history
+        if (faceHistory.length > HISTORY_SIZE) {
+          faceHistory.shift();
+        }
+
+        // Check score threshold
+        const scoreThreshold = parseFloat(scoreThresholdInput.value);
+        if (score < scoreThreshold) {
+          stableFramesCount = 0;
+          return false;
+        }
+
+        // SIMPLIFIED STABILITY CHECK - faster response
+        if (faceHistory.length >= 2) {
+          // Just check if last 2 positions are similar
+          const last = faceHistory[faceHistory.length - 1];
+          const prev = faceHistory[faceHistory.length - 2];
+
+          // Simple distance check (less strict)
+          const dx = Math.abs(
+            last.x + last.width / 2 - (prev.x + prev.width / 2),
+          );
+          const dy = Math.abs(
+            last.y + last.height / 2 - (prev.y + prev.height / 2),
+          );
+          const distance = Math.sqrt(dx * dx + dy * dy);
+
+          // Update display
+          stabilityValue.textContent = Math.max(0, 1 - distance / 30).toFixed(
+            2,
+          );
+          scoreValue.textContent = score.toFixed(3);
+
+          // Very lenient movement allowance
+          if (distance < 25) {
+            // Increased from 20
+            stableFramesCount++;
+          } else {
+            stableFramesCount = 0;
+          }
+
+          // Check if we have enough stable frames
+          if (stableFramesCount >= REQUIRED_STABLE_FRAMES) {
+            return true;
+          }
+        }
+
+        return false;
+      }
+
+      // ---------- CAPTURE FACE ----------
+      function captureFace(faceBox, score) {
+        if (captureCooldown) return;
+
+        // Create offscreen canvas for cropping
+        const captureCanvas = document.createElement("canvas");
+        const captureCtx = captureCanvas.getContext("2d");
+
+        // Add some padding around the face
+        const padding = 20;
+        const x = Math.max(0, faceBox.x - padding);
+        const y = Math.max(0, faceBox.y - padding);
+        const width = Math.min(canvas.width - x, faceBox.width + padding * 2);
+        const height = Math.min(
+          canvas.height - y,
+          faceBox.height + padding * 2,
+        );
+
+        captureCanvas.width = width;
+        captureCanvas.height = height;
+
+        // Draw the face region
+        captureCtx.drawImage(video, x, y, width, height, 0, 0, width, height);
+
+        // Create image element
+        const img = document.createElement("img");
+        img.src = captureCanvas.toDataURL("image/jpeg", 0.9);
+        img.className = "captured-face";
+        img.title = `Score: ${score.toFixed(3)}`;
+
+        // Add to display
+        capturedImages.appendChild(img);
+        capturedContainer.style.display = "block";
+
+        // Update status
+        captureStatus.innerHTML = `✅ Face captured! Score: ${score.toFixed(3)}`;
+        captureStatus.style.background = "#d4edda";
+        captureStatus.style.color = "#155724";
+        captureStatus.style.borderColor = "#c3e6cb";
+
+        // Cooldown to prevent multiple rapid captures
+        captureCooldown = true;
+        setTimeout(() => {
+          captureCooldown = false;
+          captureStatus.innerHTML = "Ready for next capture...";
+          captureStatus.style.background = "#fff3cd";
+          captureStatus.style.color = "#856404";
+          captureStatus.style.borderColor = "#ffeaa7";
+        }, COOLDOWN_TIME);
+
+        // Reset stability tracking after capture
+        stableFramesCount = 0;
+        faceHistory = [];
+
+        // Draw capture feedback on main canvas
+        ctx.fillStyle = "rgba(46, 204, 113, 0.3)";
+        ctx.fillRect(x, y, width, height);
+        ctx.strokeStyle = "#27ae60";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, width, height);
+
+        ctx.fillStyle = "#27ae60";
+        ctx.font = "bold 16px Arial";
+        ctx.fillText("✓ CAPTURED", x, y - 10);
+      }
+
+      // ---------- MAIN DETECTION LOOP ----------
+      async function detectLoop() {
+        if (!isRunning) return;
+
+        if (video.readyState !== 4) {
+          requestAnimationFrame(detectLoop);
+          return;
+        }
+
+        // Match canvas to video
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        const detections = await faceapi.detectAllFaces(
+          video,
+          new faceapi.TinyFaceDetectorOptions({
+            inputSize: 224,
+            scoreThreshold: 0.4, // Lower threshold for more sensitive detection
+          }),
+        );
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (detections.length === 0) {
+          faceHistory = [];
+          stableFramesCount = 0;
+          captureStatus.innerHTML = "No face detected";
+          captureStatus.style.background = "#f8d7da";
+          captureStatus.style.color = "#721c24";
+          captureStatus.style.borderColor = "#f5c6cb";
+          scoreValue.textContent = "0";
+          stabilityValue.textContent = "0";
+        } else {
+          // Use the face with highest score
+          const bestDetection = detections.reduce((best, current) =>
+            current.score > best.score ? current : best,
+          );
+
+          const { x, y, width, height } = bestDetection.box;
+          const score = bestDetection.score;
+
+          // Draw face box with color based on score
+          const scoreThreshold = parseFloat(scoreThresholdInput.value);
+          const scoreRatio = Math.min(1, score / scoreThreshold);
+
+          // Gradient from red to yellow to green
+          let color;
+          // if (scoreRatio < 0.7) {
+          //   color = "#e74c3c"; // Red
+          //   captureStatus.innerHTML = "Face detected - score too low";
+          //   captureStatus.style.background = "#f8d7da";
+          //   captureStatus.style.color = "#721c24";
+          //   captureStatus.style.borderColor = "#f5c6cb";
+          // } else if (scoreRatio < 0.9) {
+          //   color = "#f39c12"; // Yellow
+          //   captureStatus.innerHTML = "Face detected - getting better";
+          //   captureStatus.style.background = "#fff3cd";
+          //   captureStatus.style.color = "#856404";
+          //   captureStatus.style.borderColor = "#ffeaa7";
+          // } else {
+          //   color = "#27ae60"; // Green
+          //   captureStatus.innerHTML = "Good face detected - hold still";
+          //   captureStatus.style.background = "#d1ecf1";
+          //   captureStatus.style.color = "#0c5460";
+          //   captureStatus.style.borderColor = "#bee5eb";
+          // }
+
+          if (scoreRatio < 0.8) {
+            color = "#e74c3c";
+            captureStatus.innerHTML = "Face detected - hold still";
+          } else if (stableFramesCount > 0) {
+            color = "#27ae60";
+            captureStatus.innerHTML = `Stable! ${REQUIRED_STABLE_FRAMES - stableFramesCount} more frame(s)`;
+          } else {
+            color = "#f39c12";
+            captureStatus.innerHTML = "Good face - hold position";
+          }
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x, y, width, height);
+
+          // Draw score inside box
+          ctx.fillStyle = color;
+          ctx.font = "bold 14px Arial";
+          ctx.fillText(`${score.toFixed(3)}`, x + 5, y + 20);
+
+          // Check if face is stable and high quality
+          // i Removed the setTimeout delay in detectLoop, make it immediate:
+          if (isFaceStable(bestDetection.box, score)) {
+            captureStatus.innerHTML = `🎯 CAPTURING NOW!`;
+            captureStatus.style.background = "#d4edda";
+
+            // CAPTURE IMMEDIATELY - no delay
+            if (isRunning && !captureCooldown) {
+              captureFace(bestDetection.box, score);
+            }
+          }
+        }
+
+        requestAnimationFrame(detectLoop);
+      }
+
+      // ---------- START BUTTON ----------
+      startBtn.onclick = async () => {
+        if (isRunning) return;
+
+        startBtn.disabled = true;
+        statusEl.innerText = "📸 Starting camera...";
+
+        try {
+          await startCamera();
+          await loadModels();
+
+          isRunning = true;
+          statusEl.innerText = "🎯 Face detection running";
+          startBtn.classList.add("active");
+
+          // Initialize capture status
+          captureStatus.innerHTML = "Waiting for face detection...";
+          captureStatus.style.background = "#f5f5f5";
+          captureStatus.style.color = "#333";
+          captureStatus.style.borderColor = "#ddd";
+
+          detectLoop();
+        } catch (err) {
+          console.error(err);
+          statusEl.innerText = "❌ Failed to start";
+          startBtn.disabled = false;
+        }
+      };
+
+      document.getElementById("manualCapture").onclick = () => {
+        if (!isRunning || captureCooldown) return;
+
+        const detections = faceapi
+          .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+          .then((detections) => {
+            if (detections.length > 0) {
+              const best = detections.reduce((b, c) =>
+                c.score > b.score ? c : b,
+              );
+              captureFace(best.box, best.score);
+            }
+          });
+      };
+      // ---------- RESET CAPTURE ----------
+      function resetCapture() {
+        faceHistory = [];
+        stableFramesCount = 0;
+        captureCooldown = false;
+      }
+
+      // Add event listeners to sliders
+      scoreThresholdInput.addEventListener("input", resetCapture);
+      stabilityFramesInput.addEventListener("input", resetCapture);
+    </script>
+  </body>
+</html>
